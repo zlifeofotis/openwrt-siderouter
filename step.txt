@@ -1,0 +1,64 @@
+
+步骤:
+
+1.  docker build -t openwrt:23.05.6-self .
+2.  docker run -d --name siderouter --network sidenetwork --restart always --privileged openwrt:23.05.6-self
+3.  docker cp luci-app-openclash_0.47.055_all.ipk mihomo-linux-amd64 siderouter:/root/
+4.  docker exec -it siderouter /bin/sh
+    sed -i 's/192.168.1.1/192.168.238.2/' /etc/config/network
+    /etc/init.d/network restart
+
+    opkg update
+    opkg remove dnsmasq
+    opkg install bash dnsmasq-full curl ca-bundle ip-full ruby ruby-yaml \
+        kmod-tun kmod-inet-diag unzip kmod-nft-tproxy luci-compat luci luci-base
+    opkg install luci-app-openclash_0.47.055_all.ipk
+    rm luci-app-openclash_0.47.055_all.ipk
+    mv mihomo-linux-amd64 /etc/openclash/core/clash_meta
+    chmod +x /etc/openclash/core/clash_meta
+5.  openwrt根分区扩容:
+    opkg install cfdisk resize2fs fdisk tune2fs
+    fdisk -l                    #查看根分区设备,如/dev/sda2
+    mount -o remount,ro /
+    cfdisk /dev/sda 			#调整/dev/sda2的大小然后write之后quit
+    e2fsck -f /dev/sda2			#一直按y
+    reboot						#重启
+    resize2fs /dev/sda2
+    或
+    mount -o remount,ro /
+    tune2fs -O^resize_inode /dev/sda2
+    fsck.ext4 /dev/sda2
+    resize2fs /dev/sda2
+6.  修改内核参数:
+    sysctl -w net.nf_conntrack_max=1048576
+    sysctl -w net.netfilter.nf_conntrack_max=1048576
+    sysctl -w net.netfilter.nf_conntrack_buckets=262144
+7.  openwrt下docker运行qbittorrent:
+    docker run \
+        -d \
+        --name qbittorrent \
+        -e PUID=1000 \
+        -e PGID=1000 \
+        -e TZ=Asia/Shanghai \
+        -e WEBUI_PORT=8080 \
+        -e TORRENTING_PORT=6881 \
+        -p 6881:6881/tcp \
+        -p 6881:6881/udp \
+        -p 8080:8080/tcp \
+        -v /opt/qb/config:/config \
+        -v /opt/qb/downloads:/downloads \
+        --tmpfs /run:exec \
+        --read-only \
+        --stop-timeout 1800 \
+        --restart unless-stopped \
+        linuxserver/qbittorrent:latest
+
+
+相关软件链接:
+    https://downloads.openwrt.org/releases/
+    https://firmware-selector.openwrt.org/
+    https://github.com/vernesong/OpenClash/releases
+    https://github.com/MetaCubeX/mihomo/releases
+
+ 
+    
